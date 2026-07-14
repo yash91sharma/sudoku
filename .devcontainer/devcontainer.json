@@ -1,0 +1,22 @@
+{
+  "name": "sudoku",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  "workspaceFolder": "/workspace",
+  "forwardPorts": [5000],
+  "portsAttributes": {
+    "5000": {
+      "label": "Sudoku UI",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "postAttachCommand": "python app.py",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python"]
+    }
+  }
+}
