@@ -52,6 +52,11 @@
       <option value="medium">Medium</option>
       <option value="hard">Hard</option>
     </select>
+    <label for="color">Style</label>
+    <select id="color">
+      <option value="color">Color</option>
+      <option value="bw">Black &amp; White</option>
+    </select>
     <button id="generate">Generate</button>
   </div>
 
@@ -70,14 +75,16 @@
 
     btn.addEventListener("click", async () => {
       const difficulty = document.getElementById("difficulty").value;
+      const color = document.getElementById("color").value;
       btn.disabled = true;
-      status.textContent = "Generating a " + difficulty + " puzzle…";
+      status.textContent = "Generating a " + difficulty +
+        (color === "bw" ? " black & white" : " color") + " puzzle…";
       preview.style.display = "none";
       try {
         const res = await fetch("/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ difficulty }),
+          body: JSON.stringify({ difficulty, color }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "generation failed");

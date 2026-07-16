@@ -13,6 +13,10 @@ from flask import Flask, jsonify, render_template, request, send_from_directory
 from sudoku_engine import generate, render_pdf
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Where generated PDFs are written/served. Overridable so a Docker volume can
+# persist them (see docker-compose.yml); defaults to the project directory.
+OUTPUT_DIR = os.environ.get("OUTPUT_DIR", BASE_DIR)
+os.makedirs(OUTPUT_DIR, exist_ok=True)
 app = Flask(__name__)
 
 
@@ -28,14 +32,19 @@ def generate_route():
     if difficulty not in ("easy", "medium", "hard"):
         return jsonify(error="invalid difficulty"), 400
 
+    color_mode = (data.get("color") or "color").lower()
+    if color_mode not in ("color", "bw"):
+        return jsonify(error="invalid color mode"), 400
+
     puzzle, _solution, actual = generate(difficulty)
-    path = render_pdf(puzzle, difficulty, BASE_DIR)
+    path = render_pdf(puzzle, difficulty, OUTPUT_DIR, color=(color_mode == "color"))
     filename = os.path.basename(path)
     return jsonify(
         filename=filename,
         path=path,
         requested=difficulty,
         actual=actual,
+        color=color_mode,
         pdf_url=f"/pdf/{filename}",
     )
 
@@ -45,7 +54,7 @@ def serve_pdf(name):
     # Only serve PDFs from the project directory.
     if not name.endswith(".pdf"):
         return "Not found", 404
-    return send_from_directory(BASE_DIR, name)
+    return send_from_directory(OUTPUT_DIR, name)
 
 
 if __name__ == "__main__":

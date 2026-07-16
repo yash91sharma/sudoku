@@ -1,14 +1,37 @@
 # Sudoku Generator
 
-Generates real-difficulty (easy/medium/hard) Sudoku puzzles with a unique solution and
-saves each as a US-Letter, puzzle-only PDF in this directory — colored to exercise the
-Epson ET-8550's plain-paper inks. Runs entirely in a dev container.
+Generates real-difficulty (easy/medium/hard) Sudoku puzzle with a unique solution and save as a US-Letter, puzzle-only PDF. Pick a **style** too:
 
-**Run:** in VS Code, *Reopen in Container* → open http://localhost:5000 → pick difficulty → Generate.
-Or headless:
+- **Color** — gridlines cycle Cyan/Magenta/Yellow and digits cycle Black/Cyan/Magenta.
+- **Black & White** — pure black (black digits and gridlines).
+
+## Run on a server (docker-compose)
+
+**1. Build the image** from the root:
 
 ```bash
-docker build -t sudoku -f .devcontainer/Dockerfile . && docker run --rm -p 5000:5000 -v "$PWD:/workspace" sudoku
+docker build -t sudoku:latest .
 ```
 
-**Test:** `docker run --rm -v "$PWD:/workspace" sudoku python selfcheck.py`
+**2. Serve it** with a `docker-compose.yml`:
+
+```yaml
+services:
+  sudoku:
+    image: sudoku:latest
+    container_name: sudoku
+    ports:
+      - "5000:5000"
+    volumes:
+      # Persist generated PDFs on the host so they survive restarts.
+      - ./generated:/data
+    restart: unless-stopped
+```
+
+Then open `http://<server>:5000`. Generated PDFs are baked to `./generated/` on the host.
+
+## Test
+
+```bash
+docker run --rm sudoku:latest python selfcheck.py
+```

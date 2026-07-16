@@ -45,8 +45,12 @@ FONT = "Helvetica-Bold"
 FONT_SIZE = CELL * 0.55
 
 
-def _draw_grid_lines(c: canvas.Canvas) -> None:
-    # Thin interior lines first (gray), so thick colored lines sit on top.
+def _draw_grid_lines(c: canvas.Canvas, color: bool) -> None:
+    # Thick lines cycle C/M/Y in color mode; all black in B&W mode.
+    thick_cycle = THICK_CYCLE if color else [BLACK]
+
+    # Thin interior lines first (gray), so thick lines sit on top. Gray is a
+    # pure black-ink tint, so it stays "black only" in B&W mode.
     c.setStrokeColor(GRAY)
     c.setLineWidth(THIN_W)
     for i in range(10):
@@ -57,19 +61,21 @@ def _draw_grid_lines(c: canvas.Canvas) -> None:
         c.line(x, Y0, x, Y0 + GRID)          # vertical
         c.line(X0, y, X0 + GRID, y)          # horizontal
 
-    # Thick lines: box separators and outer border, cycling C/M/Y.
+    # Thick lines: box separators and outer border.
     c.setLineWidth(THICK_W)
     for idx, i in enumerate((0, 3, 6, 9)):
         x = X0 + i * CELL
-        c.setStrokeColor(THICK_CYCLE[idx % len(THICK_CYCLE)])
+        c.setStrokeColor(thick_cycle[idx % len(thick_cycle)])
         c.line(x, Y0, x, Y0 + GRID)          # vertical thick line
     for idx, i in enumerate((0, 3, 6, 9)):
         y = Y0 + i * CELL
-        c.setStrokeColor(THICK_CYCLE[(idx + 1) % len(THICK_CYCLE)])
+        c.setStrokeColor(thick_cycle[(idx + 1) % len(thick_cycle)])
         c.line(X0, y, X0 + GRID, y)          # horizontal thick line
 
 
-def _draw_digits(c: canvas.Canvas, grid: Grid) -> None:
+def _draw_digits(c: canvas.Canvas, grid: Grid, color: bool) -> None:
+    # Digits cycle Black/Cyan/Magenta per box in color mode; all black in B&W.
+    digit_cycle = DIGIT_CYCLE if color else [BLACK]
     c.setFont(FONT, FONT_SIZE)
     for r in range(9):
         for c_ in range(9):
@@ -77,24 +83,29 @@ def _draw_digits(c: canvas.Canvas, grid: Grid) -> None:
             if v == 0:
                 continue
             box_index = (r // 3) * 3 + (c_ // 3)
-            c.setFillColor(DIGIT_CYCLE[box_index % len(DIGIT_CYCLE)])
+            c.setFillColor(digit_cycle[box_index % len(digit_cycle)])
             # Cell center; rows drawn top-down, PDF origin is bottom-left.
             cx = X0 + c_ * CELL + CELL / 2.0
             cy = Y0 + (8 - r) * CELL + CELL / 2.0
             c.drawCentredString(cx, cy - FONT_SIZE * 0.35, str(v))
 
 
-def render_pdf(grid: Grid, difficulty: str, out_dir: str) -> str:
-    """Write the puzzle to a PDF in `out_dir`; return the file path."""
+def render_pdf(grid: Grid, difficulty: str, out_dir: str, color: bool = True) -> str:
+    """Write the puzzle to a PDF in `out_dir`; return the file path.
+
+    color=True  -> C/M/Y gridlines and cycled digit inks (default).
+    color=False -> pure black ink only (black digits and gridlines).
+    """
     os.makedirs(out_dir, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    filename = f"sudoku_{difficulty}_{stamp}.pdf"
+    mode = "color" if color else "bw"
+    filename = f"sudoku_{difficulty}_{mode}_{stamp}.pdf"
     path = os.path.join(out_dir, filename)
 
     c = canvas.Canvas(path, pagesize=letter)
-    c.setTitle(f"Sudoku ({difficulty})")
-    _draw_grid_lines(c)
-    _draw_digits(c, grid)
+    c.setTitle(f"Sudoku ({difficulty}, {mode})")
+    _draw_grid_lines(c, color)
+    _draw_digits(c, grid, color)
     c.showPage()
     c.save()
     return path

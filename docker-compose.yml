@@ -1,0 +1,11 @@
+services:
+  sudoku:
+    build: .
+    image: sudoku:latest
+    container_name: sudoku
+    ports:
+      - "5000:5000"
+    volumes:
+      # Persist generated PDFs on the host so they survive restarts.
+      - ./generated:/data
+    restart: unless-stopped
