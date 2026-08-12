@@ -11,6 +11,7 @@ import os
 from flask import Flask, jsonify, render_template, request, send_from_directory
 
 from sudoku_engine import generate, render_pdf
+from sudoku_engine.generator import DIFFICULTIES
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Where generated PDFs are written/served. Overridable so a Docker volume can
@@ -29,7 +30,7 @@ def index():
 def generate_route():
     data = request.get_json(silent=True) or request.form
     difficulty = (data.get("difficulty") or "easy").lower()
-    if difficulty not in ("easy", "medium", "hard"):
+    if difficulty not in DIFFICULTIES:
         return jsonify(error="invalid difficulty"), 400
 
     color_mode = (data.get("color") or "color").lower()

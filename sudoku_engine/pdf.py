@@ -103,7 +103,8 @@ def render_pdf(grid: Grid, difficulty: str, out_dir: str, color: bool = True) ->
     path = os.path.join(out_dir, filename)
 
     c = canvas.Canvas(path, pagesize=letter)
-    c.setTitle(f"Sudoku ({difficulty}, {mode})")
+    # Filename keeps the raw tier key; the document title reads naturally.
+    c.setTitle(f"Sudoku ({difficulty.replace('_', ' ')}, {mode})")
     _draw_grid_lines(c, color)
     _draw_digits(c, grid, color)
     c.showPage()

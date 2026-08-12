@@ -1,15 +1,32 @@
 """Human-style logical solver used to rate puzzle difficulty.
 
 Difficulty is defined by the *hardest human technique required* to solve a
-puzzle by pure logic (no guessing), grouped into three tiers:
+puzzle by pure logic (no guessing), grouped into four tiers:
 
-    easy   -> Naked Single, Hidden Single
-    medium -> Naked/Hidden Pairs & Triples, Pointing Pairs, Box/Line Reduction
-    hard   -> Naked Quad, X-Wing, Y-Wing (XY-Wing), Swordfish
+    very_easy -> Naked Single, Hidden Single *in a box* only (cross-hatching)
+    easy      -> the above, plus Hidden Single in a row or column
+    medium    -> Naked/Hidden Pairs & Triples, Pointing Pairs, Box/Line Reduction
+    hard      -> Naked Quad, X-Wing, Y-Wing (XY-Wing), Swordfish
 
-`rate(grid)` returns "easy" / "medium" / "hard", or None if the puzzle cannot
-be cracked by this technique set (i.e. it would require guessing / trial-and-error,
-which we treat as "too hard" and reject during generation).
+The very_easy / easy split is where a beginner (a child, a parent learning the
+game) actually feels a difference. A very_easy puzzle needs only the two moves
+you can make by looking at the grid and counting:
+
+  * Naked Single   - one empty cell, and its row/column/box between them already
+                     use eight of the nine digits, so the ninth goes there.
+  * Hidden Single in a box - "cross-hatching": pick a digit, strike out the rows
+                     and columns of a box that already contain it, and if one
+                     cell is left in that box, the digit goes there.
+
+Hidden singles in a *row or column* are deliberately held back to `easy`: they
+need scanning across the whole grid rather than within one box, which is the
+first real step up for a new solver. "Full house" (the last empty cell in a
+unit) is not listed separately because it is a trivial special case of both
+techniques above.
+
+`rate(grid)` returns the tier name, or None if the puzzle cannot be cracked by
+this technique set (i.e. it would require guessing / trial-and-error, which we
+treat as "too hard" and reject during generation).
 """
 
 from itertools import combinations
@@ -89,8 +106,8 @@ def naked_single(st: State) -> bool:
     return False
 
 
-def hidden_single(st: State) -> bool:
-    for unit in UNITS:
+def _hidden_single(st: State, units) -> bool:
+    for unit in units:
         for v in range(1, 10):
             cells = [(r, c) for (r, c) in unit if v in st.cands[r][c]]
             if len(cells) == 1:
@@ -98,6 +115,16 @@ def hidden_single(st: State) -> bool:
                 st.place(r, c, v)
                 return True
     return False
+
+
+def hidden_single_box(st: State) -> bool:
+    """Cross-hatching: a digit that fits only one cell of a 3x3 box."""
+    return _hidden_single(st, BOX_UNITS)
+
+
+def hidden_single_line(st: State) -> bool:
+    """A digit that fits only one cell of a row or column."""
+    return _hidden_single(st, ROW_UNITS + COL_UNITS)
 
 
 def _naked_subset(st: State, size: int) -> bool:
@@ -303,12 +330,14 @@ def _eliminate(st: State, v: int, cells) -> bool:
 # easiest technique that makes progress, then restarts, so the "hardest tier
 # touched" reflects the genuine difficulty.
 TIERS = [
-    (1, [naked_single, hidden_single]),
-    (2, [naked_pair, hidden_pair, pointing, box_line, naked_triple, hidden_triple]),
-    (3, [naked_quad, x_wing, y_wing, swordfish]),
+    (1, [naked_single, hidden_single_box]),
+    (2, [hidden_single_line]),
+    (3, [naked_pair, hidden_pair, pointing, box_line, naked_triple, hidden_triple]),
+    (4, [naked_quad, x_wing, y_wing, swordfish]),
 ]
 
-TIER_NAMES = {1: "easy", 2: "medium", 3: "hard"}
+TIER_NAMES = {1: "very_easy", 2: "easy", 3: "medium", 4: "hard"}
+TIER_LEVELS = {name: level for level, name in TIER_NAMES.items()}
 
 
 def _solve_logical(grid: Grid, max_level: int):
@@ -326,11 +355,16 @@ def _solve_logical(grid: Grid, max_level: int):
     return True, st
 
 
+def solvable_at(grid: Grid, level: int) -> bool:
+    """True if `grid` solves by logic using only techniques up to `level`."""
+    solved, _ = _solve_logical(grid, level)
+    return solved
+
+
 def rate(grid: Grid) -> Optional[str]:
     """Return the minimal difficulty tier that fully solves the puzzle by logic,
     or None if it needs techniques beyond `hard` (i.e. guessing)."""
-    for level in (1, 2, 3):
-        solved, _ = _solve_logical(grid, level)
-        if solved:
+    for level, _fns in TIERS:
+        if solvable_at(grid, level):
             return TIER_NAMES[level]
     return None

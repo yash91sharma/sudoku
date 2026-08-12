@@ -8,7 +8,9 @@ Verifies uniqueness, validity, solver correctness, and difficulty rating.
 import sys
 
 from sudoku_engine import generate, count_solutions, is_valid, rate
+from sudoku_engine.generator import DIFFICULTIES, _CLUE_TARGET
 from sudoku_engine.solver import solve
+from sudoku_engine.techniques import TIER_LEVELS, solvable_at
 
 # Classic puzzle with a known unique solution (Wikipedia example).
 _KNOWN = [
@@ -50,9 +52,10 @@ def main() -> int:
     print(f"[ok] known puzzle solved; rating = {rate(_KNOWN)}")
 
     # 2. Generate one puzzle per tier and check invariants.
-    for difficulty in ("easy", "medium", "hard"):
+    for difficulty in DIFFICULTIES:
         puzzle, solution, actual = generate(difficulty)
         clues = _clue_count(puzzle)
+        lo, hi = _CLUE_TARGET[difficulty]
         problems = []
         if not is_valid(puzzle):
             problems.append("invalid puzzle")
@@ -62,8 +65,16 @@ def main() -> int:
             problems.append("solver disagrees with stored solution")
         if actual != difficulty:
             problems.append(f"rated {actual}, requested {difficulty}")
+        elif not lo <= clues <= hi:
+            # Only meaningful when the tier was actually hit; a fallback puzzle
+            # is allowed to sit outside its band.
+            problems.append(f"clues {clues} outside target {lo}-{hi}")
+        # A very_easy puzzle must be crackable with counting + cross-hatching
+        # alone -- that is the whole promise of the tier, so assert it directly.
+        if difficulty == "very_easy" and not solvable_at(puzzle, TIER_LEVELS["very_easy"]):
+            problems.append("not solvable by counting/cross-hatching alone")
         status = "ok" if not problems else "FAIL"
-        print(f"[{status}] {difficulty:6s} clues={clues:2d} rated={actual} "
+        print(f"[{status}] {difficulty:9s} clues={clues:2d} rated={actual} "
               + (";".join(problems) if problems else ""))
         failures.extend(f"{difficulty}: {p}" for p in problems)
 

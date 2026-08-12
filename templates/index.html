@@ -48,7 +48,8 @@
   <div class="card">
     <label for="difficulty">Difficulty</label>
     <select id="difficulty">
-      <option value="easy">Easy</option>
+      <option value="very_easy">Very Easy — for beginners &amp; kids</option>
+      <option value="easy" selected>Easy</option>
       <option value="medium">Medium</option>
       <option value="hard">Hard</option>
     </select>
@@ -60,6 +61,7 @@
     <button id="generate">Generate</button>
   </div>
 
+  <p class="hint" id="difficulty-hint"></p>
   <div class="status" id="status"></div>
   <iframe class="preview" id="preview" title="Puzzle preview"></iframe>
   <p class="hint">
@@ -72,12 +74,33 @@
     const btn = document.getElementById("generate");
     const status = document.getElementById("status");
     const preview = document.getElementById("preview");
+    const hint = document.getElementById("difficulty-hint");
+    const select = document.getElementById("difficulty");
+
+    // Human-readable tier names (the API uses snake_case keys).
+    const LABELS = {
+      very_easy: "very easy",
+      easy: "easy",
+      medium: "medium",
+      hard: "hard",
+    };
+    const BLURBS = {
+      very_easy: "Around 46–52 numbers are filled in. Every blank can be found by " +
+        "counting and cross-checking a row, column or box — no advanced tricks needed.",
+      easy: "Around 36–45 numbers filled in. Solved with single-candidate scanning.",
+      medium: "Around 30–35 numbers filled in. Needs pairs, triples and pointing pairs.",
+      hard: "Around 24–29 numbers filled in. Needs X-Wing, Y-Wing and Swordfish.",
+    };
+
+    function showBlurb() { hint.textContent = BLURBS[select.value]; }
+    select.addEventListener("change", showBlurb);
+    showBlurb();
 
     btn.addEventListener("click", async () => {
       const difficulty = document.getElementById("difficulty").value;
       const color = document.getElementById("color").value;
       btn.disabled = true;
-      status.textContent = "Generating a " + difficulty +
+      status.textContent = "Generating a " + (LABELS[difficulty] || difficulty) +
         (color === "bw" ? " black & white" : " color") + " puzzle…";
       preview.style.display = "none";
       try {
@@ -91,7 +114,7 @@
 
         let note = "Saved <strong>" + data.filename + "</strong> to the project directory.";
         if (data.actual !== data.requested) {
-          note += " (closest achievable tier: " + data.actual + ")";
+          note += " (closest achievable tier: " + (LABELS[data.actual] || data.actual) + ")";
         }
         note += ' &nbsp;·&nbsp; <a href="' + data.pdf_url + '" target="_blank">open PDF</a>';
         status.innerHTML = note;

@@ -5,20 +5,30 @@ import random
 from typing import List, Optional, Tuple
 
 from .solver import count_solutions
-from .techniques import rate
+from .techniques import TIER_LEVELS, rate, solvable_at
 
 Grid = List[List[int]]
 
-DIFFICULTIES = ("easy", "medium", "hard")
+DIFFICULTIES = ("very_easy", "easy", "medium", "hard")
 
 # Target range for the number of *givens* (clues) per tier. These bias the
 # hole-digging so the puzzle looks the part; the authoritative difficulty label
 # always comes from `rate()` (technique-based), not from clue count.
+#
+# very_easy sits deliberately above the usual "easy" band (36-45 givens): around
+# 46-52 clues is the beginner range, leaving ~30 blanks that fall out one at a
+# time by counting and cross-hatching.
 _CLUE_TARGET = {
+    "very_easy": (46, 52),
     "easy": (36, 45),
     "medium": (30, 35),
     "hard": (24, 29),
 }
+
+# Tiers whose puzzles must be *verified* solvable at their own level while
+# digging, rather than dug freely and rated afterwards. For very_easy the
+# constraint is tight enough that random digging would rarely land on it.
+_DIG_GUARD = {"very_easy": TIER_LEVELS["very_easy"]}
 
 
 def _fill(grid: Grid) -> bool:
@@ -59,11 +69,17 @@ def generate_full() -> Grid:
 
 def _dig(full: Grid, difficulty: str) -> Grid:
     """Remove clues from a solved grid, keeping a unique solution and aiming for
-    the clue target of the tier. Uses 180-degree symmetry for easy/medium."""
+    the clue target of the tier. Uses 180-degree symmetry for the easier tiers.
+
+    For tiers listed in `_DIG_GUARD` a removal is also rejected unless the
+    puzzle still solves with that tier's technique set, so the dug puzzle is
+    guaranteed to rate at the tier rather than merely tend towards it.
+    """
     puzzle = [row[:] for row in full]
-    symmetric = difficulty in ("easy", "medium")
+    symmetric = difficulty in ("very_easy", "easy", "medium")
     lo, _hi = _CLUE_TARGET[difficulty]
     min_clues = lo
+    guard_level = _DIG_GUARD.get(difficulty)
 
     positions = [(r, c) for r in range(9) for c in range(9)]
     random.shuffle(positions)
@@ -79,12 +95,18 @@ def _dig(full: Grid, difficulty: str) -> Grid:
         removing = [(r, c)]
         if symmetric and (pr, pc) != (r, c) and puzzle[pr][pc] != 0:
             removing.append((pr, pc))
+        if clues - len(removing) < min_clues:
+            continue  # a symmetric pair here would undershoot the clue floor
 
         backup = [(rr, cc, puzzle[rr][cc]) for (rr, cc) in removing]
         for (rr, cc) in removing:
             puzzle[rr][cc] = 0
 
-        if count_solutions(puzzle, cap=2) == 1:
+        keep = count_solutions(puzzle, cap=2) == 1
+        if keep and guard_level is not None:
+            keep = solvable_at(puzzle, guard_level)
+
+        if keep:
             clues -= len(removing)
         else:
             for (rr, cc, val) in backup:
