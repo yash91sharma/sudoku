@@ -66,8 +66,9 @@
   <iframe class="preview" id="preview" title="Puzzle preview"></iframe>
   <p class="hint">
     Each puzzle is validated to have exactly one solution. The PDF is US&nbsp;Letter,
-    puzzle-only, and saved into the project directory. Print on plain paper to
-    exercise Black, Cyan, Magenta, Yellow, and Gray inks.
+    puzzle-only, and generated entirely in memory &mdash; nothing is saved on the
+    server. Use "Save As…" to choose where it lands on your machine, or print on
+    plain paper to exercise Black, Cyan, Magenta, Yellow, and Gray inks.
   </p>
 
   <script>
@@ -76,6 +77,43 @@
     const preview = document.getElementById("preview");
     const hint = document.getElementById("difficulty-hint");
     const select = document.getElementById("difficulty");
+
+    // Blob URL currently loaded in the preview iframe, so it can be revoked
+    // before the next one replaces it (avoids leaking memory across generations).
+    let previewBlobUrl = null;
+
+    // Prompt the user for a save location via the File System Access API
+    // (Chrome/Edge). Falls back to a normal browser download when that API
+    // isn't available (Firefox/Safari), where the browser's own "ask where
+    // to save each file" setting decides whether a dialog appears.
+    async function saveAs(blob, suggestedName) {
+      if (window.showSaveFilePicker) {
+        let handle;
+        try {
+          handle = await window.showSaveFilePicker({
+            suggestedName,
+            types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }],
+          });
+        } catch (err) {
+          if (err.name === "AbortError") return; // user cancelled the dialog
+          throw err;
+        }
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return;
+      }
+
+      // Fallback: trigger a normal download.
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = suggestedName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    }
 
     // Human-readable tier names (the API uses snake_case keys).
     const LABELS = {
@@ -109,17 +147,34 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ difficulty, color }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "generation failed");
-
-        let note = "Saved <strong>" + data.filename + "</strong> to the project directory.";
-        if (data.actual !== data.requested) {
-          note += " (closest achievable tier: " + (LABELS[data.actual] || data.actual) + ")";
+        if (!res.ok) {
+          const data = await res.json();
+          throw new Error(data.error || "generation failed");
         }
-        note += ' &nbsp;·&nbsp; <a href="' + data.pdf_url + '" target="_blank">open PDF</a>';
-        status.innerHTML = note;
 
-        preview.src = data.pdf_url + "#toolbar=1";
+        const filename = res.headers.get("X-Filename") || "sudoku.pdf";
+        const requested = res.headers.get("X-Requested-Difficulty") || difficulty;
+        const actual = res.headers.get("X-Actual-Difficulty") || requested;
+        const blob = await res.blob();
+
+        let note = "Generated <strong>" + filename + "</strong>.";
+        if (actual !== requested) {
+          note += " (closest achievable tier: " + (LABELS[actual] || actual) + ")";
+        }
+        note += ' &nbsp;·&nbsp; <a href="#" id="save-as">Save As…</a>';
+        status.innerHTML = note;
+        document.getElementById("save-as").addEventListener("click", async (e) => {
+          e.preventDefault();
+          try {
+            await saveAs(blob, filename);
+          } catch (err) {
+            status.innerHTML += "<br>Save failed: " + err.message;
+          }
+        });
+
+        if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+        previewBlobUrl = URL.createObjectURL(blob);
+        preview.src = previewBlobUrl + "#toolbar=1";
         preview.style.display = "block";
       } catch (err) {
         status.textContent = "Error: " + err.message;

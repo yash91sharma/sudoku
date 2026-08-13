@@ -3,7 +3,5 @@ __pycache__/
 .git/
 .gitignore
 .devcontainer/
-generated/
-sudoku_*.pdf
 *.md
 .DS_Store

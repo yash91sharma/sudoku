@@ -1,23 +1,20 @@
 """Local Flask UI for the Sudoku generator.
 
 GET  /            -> the page (difficulty selector + Generate button + preview)
-POST /generate    -> generate a puzzle at the chosen difficulty, write the PDF
-                     into the project directory, return its filename/path
-GET  /pdf/<name>  -> serve a generated PDF (used for the inline preview)
+POST /generate    -> generate a puzzle at the chosen difficulty, stream the
+                     PDF straight back in the response body (metadata about
+                     the puzzle rides along in response headers). The PDF is
+                     built in memory and never written to disk — the browser
+                     is the only place it's ever saved.
 """
 
-import os
+from io import BytesIO
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, jsonify, render_template, request, send_file
 
-from sudoku_engine import generate, render_pdf
+from sudoku_engine import generate, render_pdf_bytes
 from sudoku_engine.generator import DIFFICULTIES
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# Where generated PDFs are written/served. Overridable so a Docker volume can
-# persist them (see docker-compose.yml); defaults to the project directory.
-OUTPUT_DIR = os.environ.get("OUTPUT_DIR", BASE_DIR)
-os.makedirs(OUTPUT_DIR, exist_ok=True)
 app = Flask(__name__)
 
 
@@ -38,24 +35,18 @@ def generate_route():
         return jsonify(error="invalid color mode"), 400
 
     puzzle, _solution, actual = generate(difficulty)
-    path = render_pdf(puzzle, difficulty, OUTPUT_DIR, color=(color_mode == "color"))
-    filename = os.path.basename(path)
-    return jsonify(
-        filename=filename,
-        path=path,
-        requested=difficulty,
-        actual=actual,
-        color=color_mode,
-        pdf_url=f"/pdf/{filename}",
+    filename, pdf_bytes = render_pdf_bytes(puzzle, difficulty, color=(color_mode == "color"))
+
+    resp = send_file(BytesIO(pdf_bytes), mimetype="application/pdf", download_name=filename)
+    # Puzzle metadata rides along as headers since the body is the PDF itself.
+    resp.headers["X-Requested-Difficulty"] = difficulty
+    resp.headers["X-Actual-Difficulty"] = actual
+    resp.headers["X-Color-Mode"] = color_mode
+    resp.headers["X-Filename"] = filename
+    resp.headers["Access-Control-Expose-Headers"] = (
+        "X-Requested-Difficulty, X-Actual-Difficulty, X-Color-Mode, X-Filename"
     )
-
-
-@app.route("/pdf/<path:name>")
-def serve_pdf(name):
-    # Only serve PDFs from the project directory.
-    if not name.endswith(".pdf"):
-        return "Not found", 404
-    return send_from_directory(OUTPUT_DIR, name)
+    return resp
 
 
 if __name__ == "__main__":

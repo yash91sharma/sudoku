@@ -13,9 +13,9 @@ Colors are defined in CMYK so the print driver maps them to the intended ink
 channels as directly as possible.
 """
 
-import os
 from datetime import datetime
-from typing import List
+from io import BytesIO
+from typing import List, Tuple
 
 from reportlab.lib.colors import CMYKColor
 from reportlab.lib.pagesizes import letter
@@ -90,23 +90,26 @@ def _draw_digits(c: canvas.Canvas, grid: Grid, color: bool) -> None:
             c.drawCentredString(cx, cy - FONT_SIZE * 0.35, str(v))
 
 
-def render_pdf(grid: Grid, difficulty: str, out_dir: str, color: bool = True) -> str:
-    """Write the puzzle to a PDF in `out_dir`; return the file path.
+def render_pdf_bytes(grid: Grid, difficulty: str, color: bool = True) -> Tuple[str, bytes]:
+    """Render the puzzle to a PDF entirely in memory; return (filename, pdf_bytes).
+
+    Nothing touches disk here — the caller decides what to do with the bytes
+    (e.g. stream them straight to the client). The filename is a suggestion
+    for the client to use when saving.
 
     color=True  -> C/M/Y gridlines and cycled digit inks (default).
     color=False -> pure black ink only (black digits and gridlines).
     """
-    os.makedirs(out_dir, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     mode = "color" if color else "bw"
     filename = f"sudoku_{difficulty}_{mode}_{stamp}.pdf"
-    path = os.path.join(out_dir, filename)
 
-    c = canvas.Canvas(path, pagesize=letter)
+    buf = BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
     # Filename keeps the raw tier key; the document title reads naturally.
     c.setTitle(f"Sudoku ({difficulty.replace('_', ' ')}, {mode})")
     _draw_grid_lines(c, color)
     _draw_digits(c, grid, color)
     c.showPage()
     c.save()
-    return path
+    return filename, buf.getvalue()

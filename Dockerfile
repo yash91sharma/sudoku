@@ -19,10 +19,6 @@ COPY app.py selfcheck.py ./
 COPY sudoku_engine ./sudoku_engine
 COPY templates ./templates
 
-# Generated PDFs land here; mount a volume at /data to persist them.
-ENV OUTPUT_DIR=/data
-RUN mkdir -p /data
-
 EXPOSE 5000
 
 # Lightweight production server. A couple of workers/threads is plenty for a

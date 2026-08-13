@@ -1,6 +1,3 @@
 __pycache__/
 *.pyc
-# Generated puzzle PDFs
-sudoku_*.pdf
-generated/
 .DS_Store

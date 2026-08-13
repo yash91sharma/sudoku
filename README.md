@@ -1,6 +1,6 @@
 # Sudoku Generator
 
-Generates a real-difficulty Sudoku puzzle with a unique solution and saves it as a US-Letter, puzzle-only PDF.
+Generates a real-difficulty Sudoku puzzle with a unique solution and renders it as a US-Letter, puzzle-only PDF, entirely in memory — the server never writes the PDF to disk. The PDF streams straight to your browser, where you pick where to save it.
 
 ## Difficulty
 
@@ -37,13 +37,10 @@ services:
     container_name: sudoku
     ports:
       - "5000:5000"
-    volumes:
-      # Persist generated PDFs on the host so they survive restarts.
-      - ./generated:/data
     restart: unless-stopped
 ```
 
-Then open `http://<server>:5000`. Generated PDFs are baked to `./generated/` on the host.
+Then open `http://<server>:5000`. Each generated PDF is built in memory and streamed directly to the browser — nothing is ever written to disk on the server, so there's no volume to mount and no cleanup to do.
 
 ## Test
 

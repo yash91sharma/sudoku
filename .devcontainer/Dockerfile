@@ -14,6 +14,6 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 EXPOSE 5000
 
-# Default: run the web UI. The workspace is bind-mounted at run time, so
-# generated PDFs land in the project directory on the host.
+# Default: run the web UI. PDFs are generated in memory and streamed to the
+# browser, so nothing is written into the bind-mounted workspace.
 CMD ["python", "app.py"]
